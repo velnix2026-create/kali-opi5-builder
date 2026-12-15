@@ -435,7 +435,7 @@ for line in cfg.read_text(encoding="utf-8", errors="ignore").splitlines():
         lines.append(line)
 cfg.write_text("\n".join(lines) + "\n", encoding="utf-8")
 PYSET
-  yes "" | make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- oldconfig
+  make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- oldconfig
 fi
 
 echo "[4/9] Compiling arm64 kernel, dtbs, and modules using $(nproc) cores..."
