@@ -690,11 +690,11 @@ GRUBDEF
 
 grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=kali --removable --no-nvram
 
-cat > /etc/grub.d/40_custom <<GRUBCUST
-#!/bin/sh
-exec tail -n +3 \$0
+cat > /boot/grub/grub.cfg <<GRUBCFG
+set timeout=3
+set default=0
 
-menuentry "Kali Linux (${LATEST_KVER}) - Orange Pi 5 Plus (RK3588)" --class kali --class gnu-linux --class gnu --class os {
+menuentry "Kali Linux (${LATEST_KVER}) - Orange Pi 5 Plus (RK3588)" {
     insmod gzio
     insmod part_gpt
     insmod ext2
@@ -703,9 +703,7 @@ menuentry "Kali Linux (${LATEST_KVER}) - Orange Pi 5 Plus (RK3588)" --class kali
     initrd /initrd.img-${LATEST_KVER}
     devicetree /dtbs/${LATEST_KVER}/rockchip/rk3588-orangepi-5-plus.dtb
 }
-GRUBCUST
-chmod +x /etc/grub.d/40_custom
-update-grub
+GRUBCFG
 
 apt-get clean
 rm -rf /var/lib/apt/lists/*
