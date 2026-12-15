@@ -701,9 +701,7 @@ menuentry "Kali Linux (${LATEST_KVER}) - Orange Pi 5 Plus (RK3588)" --class kali
     search --no-floppy --label --set=root KALI_BOOT
     linux /vmlinuz-${LATEST_KVER} root=LABEL=KALI_ROOT rw rootwait console=tty0 console=ttyS2,1500000
     initrd /initrd.img-${LATEST_KVER}
-    if [ -f /dtbs/${LATEST_KVER}/rockchip/rk3588-orangepi-5-plus.dtb ]; then
-        devicetree /dtbs/${LATEST_KVER}/rockchip/rk3588-orangepi-5-plus.dtb
-    fi
+    devicetree /dtbs/${LATEST_KVER}/rockchip/rk3588-orangepi-5-plus.dtb
 }
 GRUBCUST
 chmod +x /etc/grub.d/40_custom
