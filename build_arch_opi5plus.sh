@@ -217,7 +217,7 @@ chmod 0440 "/etc/sudoers.d/90-${DEFAULT_USER}"
 # Build & Install yay-bin (AUR Helper) as DEFAULT_USER
 su - "${DEFAULT_USER}" -c '
   cd /tmp
-  git clone https://archlinux.org
+  git clone https://aur.archlinux.org/yay.git
   cd yay-bin
   makepkg -si --noconfirm
   cd /tmp && rm -rf yay-bin
