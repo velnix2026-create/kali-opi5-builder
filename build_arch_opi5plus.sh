@@ -14,7 +14,8 @@ MNT="${WORKDIR}/mnt"
 ROOTFS="${WORKDIR}/rootfs"
 KSRC_DIR="${WORKDIR}/linux-src"
 
-ALARM_URL="http://archlinuxarm.org"
+ALARM_HOST="os.archlinuxarm.org"
+ALARM_URL="http://${ALARM_HOST}/os/ArchLinuxARM-aarch64-latest.tar.gz"
 DEFAULT_USER="cloner"
 DEFAULT_PASS="farzad"
 VNC_PASS="farzad"
@@ -69,9 +70,9 @@ step_deps() {
 step_fetch_kernel() {
   cd "${KSRC_DIR}"
   if [[ ! -d "linux-rockchip/.git" ]]; then
-    local gh="https://github.com"
+    local gh="github.com"
     local repo="Joshua-Riek/linux-rockchip.git"
-    git clone --depth=1 -b noble "${gh}/${repo}" || \
+    git clone --depth=1 -b noble "https://${gh}/${repo}" || \
     git clone --depth=1 -b noble "https://ghfast.top{gh}/${repo}"
   fi
 }
@@ -108,7 +109,8 @@ step_rootfs() {
   cp System.map "${ROOTFS}/boot/System.map-${kver}"
 
   mkdir -p "${ROOTFS}/usr/lib" "${ROOTFS}/usr/include"
-  local knn_base="https://githubusercontent.com"
+  local raw_gh="https://githubusercontent.com"
+  local knn_base="https://${raw_gh}/airockchip/rknn-toolkit2/master/rknpu2/runtime/Linux/librknn_api"
   curl -fsSL "${knn_base}/aarch64/librknnrt.so" -o "${ROOTFS}/usr/lib/librknnrt.so" || true
   curl -fsSL "${knn_base}/include/rknn_api.h" -o "${ROOTFS}/usr/include/rknn_api.h" || true
 
@@ -175,7 +177,6 @@ pacman-key --init
 pacman-key --populate archlinuxarm
 pacman -Rdd --noconfirm linux-aarch64 linux-aarch64-headers 2>/dev/null || true
 
-# Enable ParallelDownloads in pacman
 sed -i 's/^#ParallelDownloads/ParallelDownloads/' /etc/pacman.conf
 
 pacman -Syu --noconfirm
@@ -213,17 +214,19 @@ echo "root:${DEFAULT_PASS}" | chpasswd
 echo "${DEFAULT_USER} ALL=(ALL:ALL) NOPASSWD: ALL" > "/etc/sudoers.d/90-${DEFAULT_USER}"
 chmod 0440 "/etc/sudoers.d/90-${DEFAULT_USER}"
 
-# Build & Install yay (AUR Helper) as DEFAULT_USER
+# Build & Install yay-bin (AUR Helper) as DEFAULT_USER
 su - "${DEFAULT_USER}" -c '
+  AUR_HOST="aur.archlinux.org"
   cd /tmp
-  git clone https://archlinux.org || git clone https://archlinux.org
-  cd yay*
+  git clone "https://\${AUR_HOST}/yay-bin.git"
+  cd yay-bin
   makepkg -si --noconfirm
-  cd /tmp && rm -rf yay*
+  cd /tmp && rm -rf yay-bin
 '
 
-# Add BlackArch repository (ready to install security tools via pacman)
-curl -fsSL https://blackarch.org -o /tmp/strap.sh
+# Add BlackArch repository
+BA_HOST="blackarch.org"
+curl -fsSL "https://\${BA_HOST}/strap.sh" -o /tmp/strap.sh
 chmod +x /tmp/strap.sh
 /tmp/strap.sh || true
 rm -f /tmp/strap.sh
@@ -328,3 +331,4 @@ CHROOT_EOF
   trap - EXIT
 }
 
+run_step "01_deps" "Install dependencies" step_deps
