@@ -65,7 +65,7 @@ step_deps() {
     ca-certificates curl xz-utils zstd device-tree-compiler \
     build-essential bc bison flex libssl-dev libelf-dev dwarves \
     ncurses-dev kmod cpio git rsync u-boot-tools
-    qemu-user-static binfmt-support wget ca-certificates \
+    qemu-user-binfmt binfmt-support wget ca-certificates \
     gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 }
 
