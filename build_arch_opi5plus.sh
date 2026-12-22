@@ -109,7 +109,7 @@ step_rootfs() {
   cp System.map "${ROOTFS}/boot/System.map-${kver}"
 
   mkdir -p "${ROOTFS}/usr/lib" "${ROOTFS}/usr/include"
-  local raw_gh="https://githubusercontent.com"
+  local raw_gh="githubusercontent.com"
   local knn_base="https://${raw_gh}/airockchip/rknn-toolkit2/master/rknpu2/runtime/Linux/librknn_api"
   curl -fsSL "${knn_base}/aarch64/librknnrt.so" -o "${ROOTFS}/usr/lib/librknnrt.so" || true
   curl -fsSL "${knn_base}/include/rknn_api.h" -o "${ROOTFS}/usr/include/rknn_api.h" || true
