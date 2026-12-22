@@ -65,6 +65,11 @@ step_deps() {
     ca-certificates curl xz-utils zstd device-tree-compiler \
     build-essential bc bison flex libssl-dev libelf-dev dwarves \
     ncurses-dev kmod cpio git rsync u-boot-tools
+    debootstrap parted gdisk dosfstools e2fsprogs \
+    qemu-user-binfmt binfmt-support wget curl xz-utils zstd ca-certificates \
+    build-essential bc bison flex libssl-dev libelf-dev dwarves \
+    ncurses-dev kmod cpio git rsync u-boot-tools \
+    gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 }
 
 step_fetch_kernel() {
