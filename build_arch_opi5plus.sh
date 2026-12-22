@@ -331,3 +331,14 @@ CHROOT_EOF
 }
 
 run_step "01_deps" "Install dependencies" step_deps
+
+
+run_step "02_fetch" "Fetch RK3588 kernel source" step_fetch_kernel
+run_step "03_compile" "Compile kernel and drivers" step_compile_kernel
+run_step "04_rootfs" "Build Arch Linux arm64 rootfs + NPU runtime" step_rootfs
+run_step "05_image" "Build 4-partition UEFI GRUB image + GNOME AUR VNC" step_image_and_grub
+
+echo "=========================================="
+echo "SUCCESS: ${OUT_IMG}"
+echo "User/Pass: ${DEFAULT_USER} / ${DEFAULT_PASS} | VNC Port: 5900 (${VNC_PASS})"
+echo "=========================================="
