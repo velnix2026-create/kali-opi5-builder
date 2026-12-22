@@ -1,0 +1,28 @@
+name: Build Arch Linux UEFI ARM64 Image
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-arch-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
+
+      - name: Build Arch Image
+        run: |
+          chmod +x build_arch_opi5plus.sh
+          sudo bash build_arch_opi5plus.sh
+
+      - name: Compress Image
+        run: sudo zstd -T0 -10 /opt/arch-opi5plus-build/archlinux-orangepi5plus-RK3588-*.img -o ArchLinux-OPi5Plus-UEFI.img.zst
+
+      - name: Upload Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchLinux-OrangePi5Plus-UEFI-Build
+          path: ArchLinux-OPi5Plus-UEFI.img.zst
+          retention-days: 5
