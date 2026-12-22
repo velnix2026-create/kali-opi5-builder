@@ -189,7 +189,7 @@ pacman -S --noconfirm --needed \
   gnome gdm gvfs gvfs-mtp ntfs-3g firefox noto-fonts noto-fonts-emoji \
   xorg-server xorg-xinit xf86-video-fbdev xf86-video-dummy \
   x11vnc net-tools zstd p7zip cloud-guest-utils exfatprogs \
-  nano vim jq git curl wget gpsd rfkill tmux htop btop fastfetch
+  nano vim jq go git curl wget gpsd rfkill tmux htop btop fastfetch
 
 ldconfig
 depmod -a "${kver}"
