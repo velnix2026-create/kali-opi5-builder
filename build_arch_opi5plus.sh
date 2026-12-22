@@ -218,9 +218,9 @@ chmod 0440 "/etc/sudoers.d/90-${DEFAULT_USER}"
 su - "${DEFAULT_USER}" -c '
   cd /tmp
   git clone https://aur.archlinux.org/yay.git
-  cd yay-bin
+  cd yay
   makepkg -si --noconfirm
-  cd /tmp && rm -rf yay-bin
+  cd /tmp && rm -rf yay
 '
 
 # Add BlackArch repository
