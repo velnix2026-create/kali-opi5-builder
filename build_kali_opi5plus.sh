@@ -1,29 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+KVER="${KVER:-$(cat /opt/kali-opi5plus-build/state/kernel_version.txt 2>/dev/null | tr -d '[:space:]')}"
+KVER="${KVER:-$(ls -1 /opt/kali-opi5plus-build/rootfs/lib/modules 2>/dev/null | head -n1)}"
+KVER="${KVER:-$(uname -r)}"
+
 if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
   echo "ERROR: Run as root (sudo bash $0)"
   exit 1
 fi
 
-BUILD_VER="6.0_FULL_GNOME_GPU"
+BUILD_VER="8.0-FULL-GNOME-NPU"
 WORKDIR="/opt/kali-opi5plus-build"
 STATE_DIR="${WORKDIR}/state"
-OUT_IMG="${WORKDIR}/kali-orangepi5plus-RK3588-${BUILD_VER}-UEFI.img"
+OUT_IMG="${WORKDIR}/Kali-OrangePi5Plus-RK3588-v${BUILD_VER}-UEFI.img"
 MNT="${WORKDIR}/mnt"
 ROOTFS="${WORKDIR}/rootfs"
 KSRC_DIR="${WORKDIR}/linux-src"
 
-KALI_MIRROR="${KALI_MIRROR:-http://kali.org}"
+KALI_MIRROR="${KALI_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn/kali/}"
 KALI_SUITE="kali-rolling"
 DEFAULT_USER="cloner"
 DEFAULT_PASS="farzad"
 VNC_PASS="farzad"
 HOSTNAME_STR="kali"
-IMG_SIZE_GB="12"
+IMG_SIZE_GB="50"
 LOOPDEV=""
 
-mkdir -p "${WORKDIR}" "${STATE_DIR}" "${MNT}" "${ROOTFS}" "${KSRC_DIR}"
+mkdir -p "$WORKDIR" "$STATE_DIR" "$MNT" "$ROOTFS" "$KSRC_DIR"
 
 cleanup() {
   set +e
@@ -36,7 +40,7 @@ cleanup() {
   umount -lf "${MNT}/sys" 2>/dev/null || true
   umount -lf "${MNT}" 2>/dev/null || true
   if [[ -n "${LOOPDEV:-}" ]]; then
-    losetup -d "${LOOPDEV}" 2>/dev/null || true
+    losetup -d "$LOOPDEV" 2>/dev/null || true
   fi
 }
 trap cleanup EXIT
@@ -62,20 +66,18 @@ step_deps() {
   apt-get update
   DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::="--force-overwrite" --no-install-recommends \
     debootstrap parted gdisk dosfstools e2fsprogs \
-    ca-certificates curl xz-utils zstd device-tree-compiler \
+    wget curl xz-utils zstd ca-certificates device-tree-compiler \
     build-essential bc bison flex libssl-dev libelf-dev dwarves \
     ncurses-dev kmod cpio git rsync u-boot-tools
-    qemu-user-binfmt binfmt-support wget ca-certificates \
-    gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 }
 
 step_fetch_kernel() {
-  cd "${KSRC_DIR}"
+  cd "$KSRC_DIR"
   if [[ ! -d "linux-rockchip/.git" ]]; then
     local gh="https://github.com"
     local repo="Joshua-Riek/linux-rockchip.git"
     git clone --depth=1 -b noble "${gh}/${repo}" || \
-    git clone --depth=1 -b noble "https://ghfast.top{gh}/${repo}"
+    git clone --depth=1 -b noble "https://ghfast.top/${gh}/${repo}"
   fi
 }
 
@@ -83,9 +85,56 @@ step_compile_kernel() {
   cd "${KSRC_DIR}/linux-rockchip"
   make ARCH=arm64 rockchip_linux_defconfig
   ./scripts/config --file .config --disable CONFIG_WERROR || true
+  # --- KERNEL_CONFIG_PATCH_OPI5PLUS ---
+  CFG=".config"
+  SC="./scripts/config"
+
+  if [ -f "$CFG" ] && [ -x "$SC" ]; then
+    cp -f "$CFG" "${CFG}.bak.$(date +%Y%m%d_%H%M%S)"
+
+    OK_OPTS=(
+    CONFIG_SND_SOC_AW87XXX
+    CONFIG_SND_SOC_ES8328
+    CONFIG_SND_SOC_ES8328_I2C
+    CONFIG_ROCKCHIP_DW_MIPI_DSI
+    CONFIG_MT76x2_COMMON
+    CONFIG_MT76x2E
+    CONFIG_MT76x2U
+      CONFIG_SECURITY_LANDLOCK
+      CONFIG_SECURITY_APPARMOR
+      CONFIG_SECURITY_YAMA
+      CONFIG_DM_CRYPT
+      CONFIG_ROCKCHIP_RGA2
+      CONFIG_IR_GPIO_CIR
+      CONFIG_USB_DWC3
+      CONFIG_USB_DWC3_DUAL_ROLE
+      CONFIG_ATH11K
+      CONFIG_ATH11K_PCI
+      CONFIG_RT2800USB
+      CONFIG_MACVTAP
+      CONFIG_TAP
+    )
+
+    for opt in "${OK_OPTS[@]}"; do
+      "$SC" --file "$CFG" --enable "$opt" 2>/dev/null || true
+    done
+
+    AUTO_SYMS=$(
+      grep -rnE "config (ROCKCHIP_DW_MIPI_DSI|DRM_ROCKCHIP_DSI|SND_SOC_ES8388|SND_SOC_ES8328|SND_SOC_ES8328_I2C|SND_SOC_AW87XXX|SND_SOC_AW8733[0-9A-Z_]*|MT76x2U|MT76x2_COMMON)" \
+        drivers sound 2>/dev/null \
+      | sed -E 's/.*config ([A-Z0-9_]+).*/CONFIG_\1/' \
+      | sort -u
+    )
+
+    for sym in $AUTO_SYMS; do
+      "$SC" --file "$CFG" --enable "$sym" 2>/dev/null || true
+    done
+  fi
+  # --- END KERNEL_CONFIG_PATCH_OPI5PLUS ---
+
   make ARCH=arm64 olddefconfig
 
-  make ARCH=arm64 -j$(nproc) Image dtbs modules
+  make ARCH=arm64 -j6 Image dtbs modules
   make -s ARCH=arm64 kernelrelease > "${STATE_DIR}/kernel_version.txt"
 }
 
@@ -96,10 +145,10 @@ step_rootfs() {
 
   if [[ ! -d "${ROOTFS}/usr/bin" ]]; then
     debootstrap --arch=arm64 --include=kali-archive-keyring,ca-certificates,gnupg \
-      "${KALI_SUITE}" "${ROOTFS}" "${KALI_MIRROR}"
+      "$KALI_SUITE" "$ROOTFS" "$KALI_MIRROR"
   fi
 
-  make ARCH=arm64 INSTALL_MOD_PATH="${ROOTFS}" modules_install
+  make ARCH=arm64 INSTALL_MOD_PATH="$ROOTFS" modules_install
 
   mkdir -p "${ROOTFS}/boot/dtbs/${kver}/rockchip"
   cp arch/arm64/boot/Image "${ROOTFS}/boot/vmlinuz-${kver}"
@@ -108,18 +157,19 @@ step_rootfs() {
   cp System.map "${ROOTFS}/boot/System.map-${kver}"
 
   mkdir -p "${ROOTFS}/usr/lib" "${ROOTFS}/usr/include"
-  local knn_base="https://githubusercontent.com"
-  curl -fsSL "${knn_base}/aarch64/librknnrt.so" -o "${ROOTFS}/usr/lib/librknnrt.so" || true
-  curl -fsSL "${knn_base}/include/rknn_api.h" -o "${ROOTFS}/usr/include/rknn_api.h" || true
+  local rknn_base="https://raw.githubusercontent/com/airockchip/rknn-toolkit2/master/rknpu2/runtime/Linux/librknn_api"
+  curl -fsSL "${rknn_base}/aarch64/librknnrt.so" -o "${ROOTFS}/usr/lib/librknnrt.so" || \
+  curl -fsSL "https://ghfast.top/${rknn_base}/aarch64/librknnrt.so" -o "${ROOTFS}/usr/lib/librknnrt.so" || true
+  curl -fsSL "${rknn_base}/include/rknn_api.h" -o "${ROOTFS}/usr/include/rknn_api.h" || true
 
   cat > "${ROOTFS}/etc/fstab" <<'FSTAB'
-LABEL=KALI_ROOT   /           ext4    defaults,noatime,errors=remount-ro  0  1
-LABEL=KALI_BOOT   /boot       ext4    defaults,noatime                    0  2
-LABEL=EFI         /boot/efi   vfat    umask=0077                          0  0
-LABEL=KALI_SWAP   none        swap    sw                                  0  0
+LABEL=KALI_ROOT   /           ext4  defaults,noatime,errors=remount-ro  0 1
+LABEL=KALI_BOOT   /boot       ext4  defaults,noatime                    0 2
+LABEL=EFI         /boot/efi   vfat  umask=0077                          0 2
+LABEL=KALI_SWAP   none        swap  sw                                  0 0
 FSTAB
 
-  echo "${HOSTNAME_STR}" > "${ROOTFS}/etc/hostname"
+  echo "$HOSTNAME_STR" > "${ROOTFS}/etc/hostname"
   cat > "${ROOTFS}/etc/hosts" <<HOSTS
 127.0.0.1 localhost
 127.0.1.1 ${HOSTNAME_STR}
@@ -135,18 +185,18 @@ step_image_and_grub() {
   local kver
   kver="$(cat "${STATE_DIR}/kernel_version.txt")"
 
-  rm -f "${OUT_IMG}"
-  truncate -s "${IMG_SIZE_GB}G" "${OUT_IMG}"
+  rm -f "$OUT_IMG"
+  truncate -s "${IMG_SIZE_GB}G" "$OUT_IMG"
 
-  parted -s "${OUT_IMG}" mklabel gpt
-  parted -s "${OUT_IMG}" mkpart EFI fat32 1MiB 513MiB
-  parted -s "${OUT_IMG}" set 1 esp on
-  parted -s "${OUT_IMG}" mkpart KALI_BOOT ext4 513MiB 1537MiB
-  parted -s "${OUT_IMG}" mkpart KALI_SWAP linux-swap 1537MiB 2561MiB
-  parted -s "${OUT_IMG}" mkpart KALI_ROOT ext4 2561MiB 100%
+  parted -s "$OUT_IMG" mklabel gpt
+  parted -s "$OUT_IMG" mkpart EFI fat32 1MiB 1025MiB
+  parted -s "$OUT_IMG" set 1 esp on
+  parted -s "$OUT_IMG" mkpart KALI_BOOT ext4 1025MiB 2049MiB
+  parted -s "$OUT_IMG" mkpart KALI_SWAP linux-swap 2049MiB 34817MiB
+  parted -s "$OUT_IMG" mkpart KALI_ROOT ext4 34817MiB 100%
 
-  LOOPDEV="$(losetup --find --show --partscan "${OUT_IMG}")"
-  partprobe "${LOOPDEV}" || true
+  LOOPDEV="$(losetup --find --show --partscan "$OUT_IMG")"
+  partprobe "$LOOPDEV" || true
   sleep 2
 
   mkfs.vfat -F 32 -n "EFI" "${LOOPDEV}p1"
@@ -154,7 +204,7 @@ step_image_and_grub() {
   mkswap -L "KALI_SWAP" "${LOOPDEV}p3"
   mkfs.ext4 -F -L "KALI_ROOT" "${LOOPDEV}p4"
 
-  mount "${LOOPDEV}p4" "${MNT}"
+  mount "${LOOPDEV}p4" "$MNT"
   mkdir -p "${MNT}/boot"
   mount "${LOOPDEV}p2" "${MNT}/boot"
   mkdir -p "${MNT}/boot/efi"
@@ -170,7 +220,7 @@ step_image_and_grub() {
   mount -t proc proc "${MNT}/proc"
   mount -t sysfs sysfs "${MNT}/sys"
 
-  chroot "${MNT}" /bin/bash -e <<CHROOT_EOF
+  chroot "$MNT" /bin/bash -e <<CHROOT_EOF
 export DEBIAN_FRONTEND=noninteractive
 export LANG=C.UTF-8
 
@@ -183,10 +233,9 @@ apt-get install -y -o Dpkg::Options::="--force-overwrite" --no-install-recommend
   firmware-mediatek wireless-regdb \
   wpasupplicant wireless-tools iw pciutils usbutils i2c-tools spi-tools can-utils \
   mesa-vulkan-drivers mesa-utils libgl1-mesa-dri \
-  kali-desktop-gnome kali-linux-default \
+  kali-linux-headless kali-desktop-gnome gdm3 \
   xorg xserver-xorg-core xserver-xorg-video-fbdev xserver-xorg-video-dummy \
-  x11vnc net-tools tzdata console-setup zstd p7zip-full cloud-guest-utils exfatprogs xserver-xorg nano vim jq git curl wget gpsd \
-  rfkill tmux
+  x11vnc net-tools tzdata console-setup zstd gdisk cloud-guest-utils wifite aircrack-ng macchanger e2fsprogs xserver-xorg nano vim jq  git curl wget dosfstools hcxdumptool hcxtools lshw tmux rfkill
 
 ldconfig
 depmod -a "${kver}"
@@ -201,7 +250,7 @@ if ! id -u "${DEFAULT_USER}" >/dev/null 2>&1; then
 fi
 echo "${DEFAULT_USER}:${DEFAULT_PASS}" | chpasswd
 echo "root:${DEFAULT_PASS}" | chpasswd
-echo "${DEFAULT_USER} ALL=(ALL) NOPASSWD: ALL" > "/etc/sudoers.d/90-${DEFAULT_USER}"
+echo "${DEFAULT_USER} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-${DEFAULT_USER}"
 chmod 0440 "/etc/sudoers.d/90-${DEFAULT_USER}"
 
 mkdir -p /etc/gdm3
@@ -228,7 +277,7 @@ mkdir -p /etc/X11/xorg.conf.d
 cat > /etc/X11/xorg.conf.d/10-headless-fallback.conf <<XORGCONF
 Section "Device"
     Identifier "Configured Video Device"
-    Driver "dummy"
+    Driver "fbdev"
 EndSection
 XORGCONF
 
@@ -253,26 +302,11 @@ RestartSec=3
 WantedBy=multi-user.target
 VNCSVC
 
-cat > /etc/systemd/system/grow-rootfs.service <<GROWSVC
-[Unit]
-Description=Auto Expand Root Partition on First Boot
-After=local-fs.target
-
-[Service]
-Type=oneshot
-ExecStart=/bin/bash -c 'ROOT_PART=\$(findmnt -n -o SOURCE /); DISK=\$(lsblk -no PKNAME "\$ROOT_PART"); PART_NUM=\$(cat /sys/class/block/\$(basename "\$ROOT_PART")/partition); growpart "/dev/\$DISK" "\$PART_NUM" && resize2fs "\$ROOT_PART" && systemctl disable grow-rootfs.service'
-RemainAfterExit=yes
-
-[Install]
-WantedBy=multi-user.target
-GROWSVC
-
 systemctl enable NetworkManager
 systemctl enable bluetooth
 systemctl enable ssh
 systemctl enable gdm3
 systemctl enable x11vnc.service
-systemctl enable grow-rootfs.service
 
 grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=kali --removable --no-nvram
 
@@ -295,8 +329,8 @@ apt-get clean
 rm -rf /var/lib/apt/lists/*
 CHROOT_EOF
 
-  cleanup
-  trap - EXIT
+cleanup
+trap - EXIT
 }
 
 run_step "01_deps" "Install dependencies" step_deps
@@ -305,7 +339,7 @@ run_step "03_compile" "Compile kernel and drivers" step_compile_kernel
 run_step "04_rootfs" "Build Kali arm64 rootfs + NPU runtime" step_rootfs
 run_step "05_image" "Build 4-partition UEFI GRUB image + GNOME VNC" step_image_and_grub
 
-echo "=========================================="
+echo "========================================================"
 echo "SUCCESS: ${OUT_IMG}"
 echo "User/Pass: ${DEFAULT_USER} / ${DEFAULT_PASS} | VNC Port: 5900 (${VNC_PASS})"
-echo "=========================================="
+echo "========================================================"
