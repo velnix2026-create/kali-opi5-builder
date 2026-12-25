@@ -127,7 +127,7 @@ step_deps() {
       wget curl xz-utils zstd ca-certificates gnupg \
       build-essential bc bison flex libssl-dev libelf-dev dwarves \
       ncurses-dev kmod cpio git rsync u-boot-tools device-tree-compiler \
-      qemu-user-binfmt binfmt-support gcc-aarch64-linux-gnu grub-efi-arm64-bin; then
+      qemu-user-static binfmt-support gcc-aarch64-linux-gnu grub-efi-arm64-bin; then
       break
     fi
     echo "[RETRY] Dependency installation failed. Retrying in 5s..."
