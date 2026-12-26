@@ -119,7 +119,10 @@ run_step() {
 # Step 1: Install Host Dependencies
 # ==============================================================================
 step_deps() {
-  export DEBIAN_FRONTEND=noninteractive
+   dpkg --add-architecture arm64
+    echo "deb [arch=arm64] http://ubuntu.com noble main restricted universe multiverse" | sudo tee /etc/apt/sources.list.d/arm64.list
+    echo "deb [arch=arm64] http://ubuntu.com noble-updates main restricted universe multiverse" | sudo tee -a /etc/apt/sources.list.d/arm64.list
+    export DEBIAN_FRONTEND=noninteractive
   while true; do
     wait_for_net
     if apt-get update && apt-get install -y --no-install-recommends \
